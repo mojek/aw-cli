@@ -8,19 +8,21 @@ import (
 )
 
 func TestHourlyBreakdown(t *testing.T) {
+	// Use local timezone so .Local() in HourlyBreakdown is a no-op
+	local := time.Now().Location()
 	events := []api.Event{
 		{
-			Timestamp: time.Date(2026, 4, 4, 9, 0, 0, 0, time.UTC),
+			Timestamp: time.Date(2026, 4, 4, 9, 0, 0, 0, local),
 			Duration:  30 * time.Minute,
 			Data:      map[string]any{"app": "Firefox"},
 		},
 		{
-			Timestamp: time.Date(2026, 4, 4, 9, 30, 0, 0, time.UTC),
+			Timestamp: time.Date(2026, 4, 4, 9, 30, 0, 0, local),
 			Duration:  30 * time.Minute,
 			Data:      map[string]any{"app": "Terminal"},
 		},
 		{
-			Timestamp: time.Date(2026, 4, 4, 10, 0, 0, 0, time.UTC),
+			Timestamp: time.Date(2026, 4, 4, 10, 0, 0, 0, local),
 			Duration:  15 * time.Minute,
 			Data:      map[string]any{"app": "Code"},
 		},

@@ -11,7 +11,7 @@ func HourlyBreakdown(events []api.Event) map[int]time.Duration {
 	hours := make(map[int]time.Duration)
 
 	for _, e := range events {
-		start := e.Timestamp
+		start := e.Timestamp.Local()
 		end := start.Add(e.Duration)
 
 		// Walk through each hour the event spans
