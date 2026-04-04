@@ -261,7 +261,7 @@ func (m Model) renderHourly() string {
 	}
 
 	barWidth := 30
-	for h := 5; h <= 23; h++ {
+	for h := 0; h <= 23; h++ {
 		dur := m.hourly[h]
 		fraction := float64(0)
 		if maxDur > 0 {
