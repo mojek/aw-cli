@@ -48,7 +48,8 @@ type Model struct {
 	filtering      bool
 	filterText     string
 
-	hourly map[int]time.Duration
+	hourly     map[int]time.Duration
+	weeklyData map[string]time.Duration
 
 	width  int
 	height int
@@ -58,6 +59,11 @@ type reportMsg struct {
 	report *report.Report
 	hourly map[int]time.Duration
 	err    error
+}
+
+type weeklyMsg struct {
+	data map[string]time.Duration
+	err  error
 }
 
 func NewModel(client *api.Client, hostname string, categories []api.CategoryClass, limit int) Model {
@@ -92,6 +98,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading = false
 		m.report = msg.report
 		m.hourly = msg.hourly
+		m.err = msg.err
+		return m, nil
+
+	case weeklyMsg:
+		m.loading = false
+		m.weeklyData = msg.data
 		m.err = msg.err
 		return m, nil
 
@@ -173,7 +185,7 @@ func (m Model) View() string {
 	case viewHourly:
 		b.WriteString(m.renderHourly())
 	case viewWeekly:
-		b.WriteString("\n  Weekly view — not yet implemented\n")
+		b.WriteString(m.renderWeekly())
 	default:
 		b.WriteString(m.renderDashboard())
 	}
@@ -316,9 +328,58 @@ RETURN = events;`, m.hostname, m.hostname)
 	}
 }
 
-// fetchWeekly is a placeholder — will be implemented in Task 16
 func (m Model) fetchWeekly() tea.Cmd {
 	return func() tea.Msg {
-		return reportMsg{err: fmt.Errorf("weekly view not yet implemented")}
+		data := make(map[string]time.Duration)
+		for i := 6; i >= 0; i-- {
+			day := m.currentDate.Add(-time.Duration(i) * 24 * time.Hour)
+			tr := api.TimeRange{
+				Start: day,
+				Stop:  day.Add(24 * time.Hour),
+			}
+			query := report.BuildQuery(m.hostname, m.categories)
+			resultMap, err := m.client.QueryMap(tr, query)
+			if err != nil {
+				return weeklyMsg{err: err}
+			}
+			rpt := report.BuildFromQueryMap(resultMap, tr, m.limit)
+			data[day.Format("2006-01-02")] = rpt.Total
+		}
+		return weeklyMsg{data: data}
 	}
+}
+
+func (m Model) renderWeekly() string {
+	if m.weeklyData == nil {
+		return "\n  No weekly data\n"
+	}
+
+	var b strings.Builder
+	sectionStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("252"))
+	b.WriteString(fmt.Sprintf("\n%s\n\n", sectionStyle.Render("  Weekly Overview")))
+
+	maxDur := time.Duration(0)
+	for _, d := range m.weeklyData {
+		if d > maxDur {
+			maxDur = d
+		}
+	}
+
+	barWidth := 30
+	for i := 6; i >= 0; i-- {
+		day := m.currentDate.Add(-time.Duration(i) * 24 * time.Hour)
+		key := day.Format("2006-01-02")
+		dur := m.weeklyData[key]
+
+		fraction := float64(0)
+		if maxDur > 0 {
+			fraction = float64(dur) / float64(maxDur)
+		}
+		bar := output.RenderBar(fraction, barWidth)
+		dayLabel := day.Format("Mon 01/02")
+		durStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
+		b.WriteString(fmt.Sprintf("  %s  %s  %s\n", dayLabel, bar, durStyle.Render(output.FormatDuration(dur))))
+	}
+
+	return b.String()
 }
