@@ -48,12 +48,15 @@ type Model struct {
 	filtering      bool
 	filterText     string
 
+	hourly map[int]time.Duration
+
 	width  int
 	height int
 }
 
 type reportMsg struct {
 	report *report.Report
+	hourly map[int]time.Duration
 	err    error
 }
 
@@ -88,6 +91,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case reportMsg:
 		m.loading = false
 		m.report = msg.report
+		m.hourly = msg.hourly
 		m.err = msg.err
 		return m, nil
 
@@ -233,13 +237,31 @@ func (m Model) renderDashboard() string {
 }
 
 func (m Model) renderHourly() string {
-	// Placeholder — will use hourly events query later
 	var b strings.Builder
-	b.WriteString("\n  Hourly Heatmap\n\n")
+	sectionStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("252"))
+	b.WriteString(fmt.Sprintf("\n%s\n\n", sectionStyle.Render("  Hourly Heatmap")))
 
-	// For now show a simple placeholder per hour
-	for h := 6; h <= 22; h++ {
-		b.WriteString(fmt.Sprintf("  %02d  \n", h))
+	maxDur := time.Duration(0)
+	for _, d := range m.hourly {
+		if d > maxDur {
+			maxDur = d
+		}
+	}
+
+	barWidth := 30
+	for h := 5; h <= 23; h++ {
+		dur := m.hourly[h]
+		fraction := float64(0)
+		if maxDur > 0 {
+			fraction = float64(dur) / float64(maxDur)
+		}
+		bar := output.RenderBar(fraction, barWidth)
+		durStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
+		if dur > 0 {
+			b.WriteString(fmt.Sprintf("  %02d  %s  %s\n", h, bar, durStyle.Render(output.FormatDuration(dur))))
+		} else {
+			b.WriteString(fmt.Sprintf("  %02d\n", h))
+		}
 	}
 
 	return b.String()
@@ -279,7 +301,18 @@ func (m Model) fetchReport() tea.Cmd {
 			return reportMsg{err: err}
 		}
 		rpt := report.BuildFromQueryMap(resultMap, tr, m.limit)
-		return reportMsg{report: &rpt}
+
+		// Fetch raw events for hourly view
+		eventsQuery := fmt.Sprintf(`events = flood(query_bucket(find_bucket("aw-watcher-window_%s")));
+not_afk = flood(query_bucket(find_bucket("aw-watcher-afk_%s")));
+not_afk = filter_keyvals(not_afk, "status", ["not-afk"]);
+events = filter_period_intersect(events, not_afk);
+RETURN = events;`, m.hostname, m.hostname)
+
+		rawEvents, _ := m.client.Query(tr, eventsQuery)
+		hourly := report.HourlyBreakdown(rawEvents)
+
+		return reportMsg{report: &rpt, hourly: hourly}
 	}
 }
 
