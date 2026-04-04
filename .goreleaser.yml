@@ -1,0 +1,26 @@
+version: 2
+project_name: aw-cli
+builds:
+  - main: .
+    binary: aw
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X github.com/mojek/aw-cli/cmd.Version={{.Version}}
+      - -X github.com/mojek/aw-cli/cmd.Commit={{.ShortCommit}}
+      - -X github.com/mojek/aw-cli/cmd.Date={{.Date}}
+
+archives:
+  - format: tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "checksums.txt"
+
+changelog:
+  sort: asc
